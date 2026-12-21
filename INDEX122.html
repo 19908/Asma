@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FilterFit</title>
+  <style>
+    :root {
+      --bg: #0e0f13;
+      --card: #181a22;
+      --text: #f5f7fb;
+      --muted: #9aa3b2;
+      --accent: #ff5c8a;
+      --danger: #ff3b30;
+      --ok: #34c759;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+    .app {
+      width: 100%;
+      max-width: 460px;
+      background: var(--card);
+      border-radius: 24px;
+      padding: 20px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.45);
+    }
+    h1, h2 { margin: 0 0 10px; }
+    p { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
+    .screen { display: none; }
+    .screen.active { display: block; }
+    .btn {
+      width: 100%;
+      border: 0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-bottom: 10px;
+      background: #262a36;
+      color: var(--text);
+    }
+    .btn.primary { background: var(--accent); color: #fff; }
+    .btn:disabled, .btn.disabled { opacity: .45; cursor: not-allowed; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip {
+      border: 1px solid #2e3342;
+      background: #14161d;
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .chip.active { border-color: var(--accent); background: rgba(255,92,138,.18); }
+    .camera-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      background: #07080b;
+      border-radius: 18px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    video, canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .badge {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(0,0,0,.65);
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+    }
+    .chat-log {
+      background: #12141b;
+      border-radius: 14px;
+      padding: 12px;
+      max-height: 170px;
+      overflow-y: auto;
+      margin-bottom: 10px;
+      font-size: 14px;
+    }
+    .msg { margin-bottom: 8px; }
+    .penalty {
+      background: rgba(255,59,48,.18);
+      border: 1px solid var(--danger);
+      color: #ffd6d3;
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-size: 13px;
+      margin-bottom: 10px;
+      display: none;
+    }
+    .penalty.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- شاشة الدخول -->
+    <section id="loginScreen" class="screen active">
+      <h1>FilterFit</h1>
+      <p>اختاري هويتك للدخول إلى الكاميرا والتعليق الذكي.</p>
+      <button class="btn primary" onclick="enterApp('Female')">Female</button>
+      <button class="btn primary" onclick="enterApp('Male')">Male</button>
+      <button class="btn disabled" onclick="return false;" aria-disabled="true">That's it</button>
+    </section>
+
+    <!-- الشاشة الرئيسية -->
+    <section id="mainScreen" class="screen">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div>
+          <h2 id="profileTitle">الملف الشخصي</h2>
+          <p id="penaltyCounter" style="margin:0;">الإنذارات: 0</p>
+        </div>
+        <button class="chip" onclick="logout()">خروج</button>
+      </div>
+
+      <div class="camera-box">
+        <video id="video" playsinline autoplay muted style="display:none;"></video>
+        <canvas id="canvas"></canvas>
+        <div class="badge" id="detectBadge">الوضع: جاهز</div>
+      </div>
+
+      <p style="margin-bottom:6px;">فلاتر درجات البشرة:</p>
+      <div class="row" id="toneFilters" style="margin-bottom:10px;">
+        <button class="chip active" data-filter="none">طبيعي</button>
+        <button class="chip" data-filter="brightness(1.08) saturate(1.12)">فاتح دافئ</button>
+        <button class="chip" data-filter="sepia(0.28) contrast(1.06)">حنطي</button>
+        <button class="chip" data-filter="brightness(0.84) sepia(0.35) contrast(1.12)">داكن متوازن</button>
+      </div>
+
+      <p style="margin-bottom:6px;">تعرّف سريع وتعليق صوتي:</p>
+      <div class="row" style="margin-bottom:12px;">
+        <button class="chip" onclick="detectObject('سيارة')">🚗 سيارة</button>
+        <button class="chip" onclick="detectObject('جبال')">⛰️ جبال</button>
+        <button class="chip" onclick="detectObject('أكل')">🍽️ أكل</button>
+        <button class="chip" id="camBtn" onclick="toggleCamera()">تشغيل الكاميرا</button>
+      </div>
+
+      <div id="penaltyBox" class="penalty">⚠️ تم رصد كلمة غير لائقة! تفعيل إنذار العقوبة.</div>
+
+      <div class="chat-log" id="chatLog">
+        <div class="msg"><strong>FilterFit:</strong> أهلاً! جرّبي الفلاتر أو اكتبي رسالة.</div>
+      </div>
+
+      <div class="row">
+        <input id="msgInput" type="text" placeholder="اكتبي رسالة..."
+          style="flex:1;padding:11px 12px;border-radius:12px;border:1px solid #2e3342;background:#0e1016;color:#fff;" />
+        <button class="btn primary" style="width:auto;margin:0;" onclick="sendMessage()">إرسال</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let currentFilter = 'none';
+    let stream = null;
+    let rafId = null;
+    let penalties = 0;
+    let audioCtx = null;
+
+    const badWords = ['shit', 'fuck', 'bitch', 'idiot', 'stupid', 'غبي', 'تافه', 'زفت', 'كلب'];
+
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    function enterApp(gender) {
+      document.getElementById('loginScreen').classList.remove('active');
+      document.getElementById('mainScreen').classList.add('active');
+      document.getElementById('profileTitle').textContent = `حساب FilterFit (${gender})`;
+      drawDemoScene('جاهز');
+      speak(`أهلاً بك في FilterFit، تم اختيار ${gender}`);
+    }
+
+    function logout() {
+      stopCamera();
+      document.getElementById('mainScreen').classList.remove('active');
+      document.getElementById('loginScreen').classList.add('active');
+    }
+
+    document.querySelectorAll('#toneFilters .chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#toneFilters .chip').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        if (!stream) drawDemoScene(document.getElementById('detectBadge').textContent.replace('الوضع: ', ''));
+      });
+    });
+
+    async function toggleCamera() {
+      const btn = document.getElementById('camBtn');
+      if (stream) {
+        stopCamera();
+        btn.textContent = 'تشغيل الكاميرا';
+        drawDemoScene('متوقف');
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+        video.srcObject = stream;
+        btn.textContent = 'إيقاف الكاميرا';
+        renderCameraLoop();
+      } catch {
+        drawDemoScene('تعذر فتح الكاميرا — وضع تجريبي');
+        speak('تعذر فتح الكاميرا، تم تفعيل الوضع التجريبي');
+      }
+    }
+
+    function stopCamera() {
+      if (rafId) cancelAnimationFrame(rafId);
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+    }
+
+    function renderCameraLoop() {
+      if (!stream) return;
+      canvas.width = video.videoWidth || 480;
+      canvas.height = video.videoHeight || 640;
+      ctx.save();
+      ctx.filter = currentFilter;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+      rafId = requestAnimationFrame(renderCameraLoop);
+    }
+
+    function drawDemoScene(label) {
+      canvas.width = 480;
+      canvas.height = 640;
+      ctx.save();
+      ctx.filter = currentFilter;
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      grad.addColorStop(0, '#2a334d');
+      grad.addColorStop(1, '#12151f');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = '#e7b894';
+      ctx.beginPath();
+      ctx.arc(240, 290, 95, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 26px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, 240, 520);
+      ctx.restore();
+    }
+
+    function detectObject(item) {
+      const comments = {
+        'سيارة': 'رصدت سيارة! شكلها جاهز لرحلة سريعة.',
+        'جبال': 'مناظر جبلية رائعة، الإضاءة هنا ممتازة للتصوير.',
+        'أكل': 'أكل واضح أمام الكاميرا — بالعافية!'
+      };
+      document.getElementById('detectBadge').textContent = `تم رصد: ${item}`;
+      drawDemoScene(`تم رصد: ${item}`);
+      appendMsg('FilterFit', comments[item]);
+      speak(comments[item]);
+    }
+
+    function sendMessage() {
+      const input = document.getElementById('msgInput');
+      const text = input.value.trim();
+      if (!text) return;
+      appendMsg('أنت', text);
+      input.value = '';
+
+      const lower = text.toLowerCase();
+      if (badWords.some(w => lower.includes(w))) {
+        triggerPenalty();
+        return;
+      }
+      appendMsg('FilterFit', 'وصلت رسالتك، كمّلي التصوير أو جرّبي فلتر جديد.');
+    }
+
+    function triggerPenalty() {
+      penalties += 1;
+      document.getElementById('penaltyCounter').textContent = `الإنذارات: ${penalties}`;
+      const box = document.getElementById('penaltyBox');
+      box.textContent = `⚠️ تم رصد كلمة غير لائقة! إنذار رقم ${penalties}.`;
+      box.classList.add('show');
+      playAlarm();
+      speak('تنبيه عقوبة بسبب استخدام ألفاظ غير لائقة');
+      setTimeout(() => box.classList.remove('show'), 3500);
+    }
+
+    function playAlarm() {
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.45);
+      } catch {}
+    }
+
+    function speak(text) {
+      if (!('speechSynthesis' in window)) return;
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'ar-AE';
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utter);
+    }
+
+    function appendMsg(sender, text) {
+      const log = document.getElementById('chatLog');
+      const div = document.createElement('div');
+      div.className = 'msg';
+      div.innerHTML = `<strong>${sender}:</strong> ${escapeHtml(text)}`;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+  </script>
+</body>
+</html>
